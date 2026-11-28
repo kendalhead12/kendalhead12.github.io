@@ -158,7 +158,9 @@ table.t td.num, table.t th.num { text-align: right; }
 .event .opt small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; white-space: normal; }
 
 /* modal */
-#modal { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 50; display: grid; place-items: center; }
+#modal { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 80; display: grid; place-items: center; }
+/* dialogs opened from the main menu replace it instead of stacking under/over it */
+body.modal-open #menu .menu-inner { visibility: hidden; }
 #modalBox { background: var(--bg2); border: 1px solid var(--gold); border-radius: 5px; min-width: 380px; max-width: min(900px, 94vw); max-height: 88vh; overflow: auto; padding: 14px 18px; box-shadow: 0 10px 60px rgba(0,0,0,0.8); }
 
 /* tooltip */

@@ -13,8 +13,8 @@ export class Dialogs {
   constructor(app) { this.app = app; this.stack = $('#eventStack'); }
   modal(build, opts = {}) {
     const m = $('#modal'), box = $('#modalBox');
-    clear(box); m.classList.remove('hidden');
-    const close = () => { m.classList.add('hidden'); clear(box); opts.onClose?.(); };
+    clear(box); m.classList.remove('hidden'); document.body.classList.add('modal-open');
+    const close = () => { m.classList.add('hidden'); document.body.classList.remove('modal-open'); clear(box); opts.onClose?.(); };
     build(box, close);
     if (!opts.sticky) m.onclick = e => { if (e.target === m) close(); };
     else m.onclick = null;
