@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Dominion</title>
+<meta name="description" content="Global Dominion — a grand strategy game played on an interactive 3D globe, from 1914 to the modern world.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Roboto+Condensed:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<div id="globe"></div>
+
+<!-- in-game HUD -->
+<div id="hud" class="hidden">
+  <div id="topbar"></div>
+  <div id="sidebar"></div>
+  <div id="panel" class="hidden"><div class="panel-head"><span id="panelTitle"></span><button class="x" id="panelClose" data-tip="Close (Esc)">✕</button></div><div id="panelBody"></div></div>
+  <div id="infopanel" class="hidden"><div class="panel-head"><span id="infoTitle"></span><button class="x" id="infoClose">✕</button></div><div id="infoBody"></div></div>
+  <div id="bottomright">
+    <div id="legend"></div>
+    <div id="mapmodes"></div>
+    <canvas id="minimap" width="360" height="180" data-tip="Minimap — click to travel"></canvas>
+  </div>
+  <div id="newsbar"><div id="newsticker"></div></div>
+  <div id="toasts"></div>
+  <div id="eventStack"></div>
+</div>
+
+<!-- full screen views (history gallery, archive, statistics, editor) -->
+<div id="fullscreen" class="hidden"><div class="fs-head"><span id="fsTitle"></span><div id="fsTools"></div><button class="x" id="fsClose">✕</button></div><div id="fsBody"></div></div>
+
+<!-- menus -->
+<div id="menu" class="screen">
+  <div class="menu-inner">
+    <div class="logo"><span>GLOBAL</span><span>DOMINION</span></div>
+    <div class="tagline">A grand strategy of nations on a living globe — 1914 to tomorrow</div>
+    <div id="menuButtons"></div>
+    <div id="loadStatus" class="muted"></div>
+  </div>
+  <div class="credits muted">Map data: Natural Earth (public domain) · Earth imagery: NASA Blue Marble &amp; Black Marble · Flags: flag-icons (MIT) · 3D: three.js (MIT)</div>
+</div>
+<div id="modal" class="hidden"><div id="modalBox"></div></div>
+<div id="tooltip" class="hidden"></div>
+<div id="loading"><div class="spinner"></div><div id="loadingText">Loading the world…</div><div class="bar"><div id="loadingBar"></div></div></div>
+<script type="module" src="js/main.js?v=1"></script>
+</body>
+</html>
