@@ -184,9 +184,9 @@ class App {
     if (c?.capital >= 0) this.globe.flyTo(G.world.provinces[c.capital].lon, G.world.provinces[c.capital].lat, 1.1);
     news(tag ? `You lead ${c.name}. ${fmtDate(st.day)}.` : 'Spectator mode: the nations of the world act on their own.', { type: 'info' });
     this.audio?.play(isAtWar(tag) ? 'war' : 'peace');
-    if (opts.editor) this.editor.open();
     this.lastAutosave = st.day;
     this.closePanel();
+    if (opts.editor) this.editor.open();
   }
   switchPlayer(tag) {
     const st = G.state;
