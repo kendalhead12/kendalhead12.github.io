@@ -13,8 +13,9 @@ G.TrafficDriver = class {
     this.fx = ix; this.fy = iy; this.dir = dir; this.tx = ix + dx; this.ty = iy + dz;
     const ax = G.icx(ix), az = G.icx(iy), bx = G.icx(this.tx), bz = G.icx(this.ty);
     const L = this.v.type.len;
-    const sx = ax + dx * T + rx * T / 2, sz = az + dz * T + rz * T / 2;
-    const ex = bx - dx * (2 * T + L / 2 + 0.3) + rx * T / 2, ez = bz - dz * (2 * T + L / 2 + 0.3) + rz * T / 2;
+    const E = G.EDGE, LN = G.LANE;
+    const sx = ax + dx * E + rx * LN, sz = az + dz * E + rz * LN;
+    const ex = bx - dx * (E + T + L / 2 + 0.3) + rx * LN, ez = bz - dz * (E + T + L / 2 + 0.3) + rz * LN;
     this.stopPt = { x: ex, z: ez };
     const len = Math.hypot(ex - sx, ez - sz), n = Math.max(2, Math.round(len / 8));
     this.path = [];
@@ -31,11 +32,12 @@ G.TrafficDriver = class {
     const dx = G.DX[d], dz = G.DZ[d], rx = G.DX[(d + 1) % 4], rz = G.DZ[(d + 1) % 4];
     const d2x = G.DX[nd], d2z = G.DZ[nd], r2x = G.DX[(nd + 1) % 4], r2z = G.DZ[(nd + 1) % 4];
     const sx = this.stopPt.x, sz = this.stopPt.z;
-    const ex = Bx + d2x * 2 * T + r2x * T / 2, ez = Bz + d2z * 2 * T + r2z * T / 2;
+    const E = G.EDGE, LN = G.LANE;
+    const ex = Bx + d2x * (E + T) + r2x * LN, ez = Bz + d2z * (E + T) + r2z * LN;
     let cx, cz;
     if (nd === d) { cx = (sx + ex) / 2; cz = (sz + ez) / 2; }
-    else if (nd === (d + 2) % 4) { cx = Bx + dx * T * 1.2; cz = Bz + dz * T * 1.2; }
-    else { const k = (r2x * dx + r2z * dz) * T / 2; cx = Bx + dx * k + rx * T / 2; cz = Bz + dz * k + rz * T / 2; }
+    else if (nd === (d + 2) % 4) { cx = Bx + dx * E * 1.2; cz = Bz + dz * E * 1.2; }
+    else { const k = (r2x * dx + r2z * dz) * LN; cx = Bx + dx * k + rx * LN; cz = Bz + dz * k + rz * LN; }
     this.path = [];
     for (let i = 1; i <= 5; i++) { const t = i / 5, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t; this.path.push({ x: a * sx + b * cx + c * ex, z: a * sz + b * cz + c * ez }); }
     this.pi = 0; this.mode = 'turn'; this.nextDir = nd; this.turning = nd !== d;
@@ -46,10 +48,10 @@ G.TrafficDriver = class {
     const hx = Math.cos(v.a), hz = Math.sin(v.a);
     const clampI = (i) => G.U.clamp(i, 0, NB);
     let ix, iy, dir;
-    if (my < 2 && mx >= 2) { iy = clampI(Math.floor(ty / P)); dir = hx >= 0 ? 0 : 2; ix = dir === 0 ? Math.floor(tx / P) : Math.floor(tx / P) + 1; }
-    else if (mx < 2 && my >= 2) { ix = clampI(Math.floor(tx / P)); dir = hz >= 0 ? 1 : 3; iy = dir === 1 ? Math.floor(ty / P) : Math.floor(ty / P) + 1; }
+    if (my < G.R && mx >= G.R) { iy = clampI(Math.floor(ty / P)); dir = hx >= 0 ? 0 : 2; ix = dir === 0 ? Math.floor(tx / P) : Math.floor(tx / P) + 1; }
+    else if (mx < G.R && my >= G.R) { ix = clampI(Math.floor(tx / P)); dir = hz >= 0 ? 1 : 3; iy = dir === 1 ? Math.floor(ty / P) : Math.floor(ty / P) + 1; }
     else {
-      ix = clampI(Math.round((v.x / T - 1) / P)); iy = clampI(Math.round((v.z / T - 1) / P));
+      ix = clampI(Math.round((v.x / T - G.R / 2) / P)); iy = clampI(Math.round((v.z / T - G.R / 2) / P));
       dir = Math.abs(hx) > Math.abs(hz) ? (hx > 0 ? 0 : 2) : (hz > 0 ? 1 : 3);
     }
     ix = clampI(ix); iy = clampI(iy);
@@ -175,13 +177,13 @@ G.Traffic = {
     for (let k = 0; k < 14; k++) {
       const a = Math.random() * Math.PI * 2, r = G.U.rand(minD, maxD);
       const x0 = px + Math.cos(a) * r, z0 = pz + Math.sin(a) * r;
-      const ix = G.U.clamp(Math.round((x0 / T - 1) / P), 0, NB), iy = G.U.clamp(Math.round((z0 / T - 1) / P), 0, NB);
+      const ix = G.U.clamp(Math.round((x0 / T - G.R / 2) / P), 0, NB), iy = G.U.clamp(Math.round((z0 / T - G.R / 2) / P), 0, NB);
       const dirs = [0, 1, 2, 3].filter((d) => this.segValid(ix, iy, d));
       if (!dirs.length) continue;
       const dir = G.U.pick(dirs), frac = G.U.rand(0.15, 0.85);
       const dx = G.DX[dir], dz = G.DZ[dir], rx = G.DX[(dir + 1) % 4], rz = G.DZ[(dir + 1) % 4];
-      const len = P * T - 4 * T;
-      const x = G.icx(ix) + dx * (T + len * frac) + rx * T / 2, z = G.icx(iy) + dz * (T + len * frac) + rz * T / 2;
+      const len = (P - G.R - 2) * T;
+      const x = G.icx(ix) + dx * (G.EDGE + len * frac) + rx * G.LANE, z = G.icx(iy) + dz * (G.EDGE + len * frac) + rz * G.LANE;
       const d = G.U.dist(x, z, px, pz);
       if (d < minD || d > maxD * 1.2) continue;
       if (needOff && G.Game.onScreen(x, z, 1.15)) continue;

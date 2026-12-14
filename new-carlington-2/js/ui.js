@@ -32,7 +32,7 @@ G.UI = (function () {
         x.fillRect(tx * S, ty * S, S, S);
       }
       x.fillStyle = '#4a4a52';
-      for (let i = 0; i <= G.NB; i++) { const p = (i * G.P + 1) * S; x.fillRect(0, p, N * S, 1); x.fillRect(p, 0, 1, N * S); }
+      for (let i = 0; i <= G.NB; i++) { const p = (i * G.P + G.R / 2) * S; x.fillRect(0, p, N * S, 1); x.fillRect(p, 0, 1, N * S); }
       this.mapCanvas = c; this.mapScale = S;
     },
     // ---------- HUD ----------

@@ -256,7 +256,7 @@
       if (this.slip > 4.5 && sp > 5 && G.FX.skid && G.U.dist2(this.x, this.z, G.player.x, G.player.z) < 3600) G.FX.skid(this, dt);
       const circ = this.circles(); let maxImp = 0;
       for (const cc of circ) {
-        const res = G.world.grid.collideCircle(cc.x, cc.z, cc.r);
+        const res = G.world.grid.collideCircle(cc.x, cc.z, cc.r, true);
         if (!res.hit) continue;
         const dx = res.x - cc.x, dz = res.z - cc.z;
         this.x += dx; this.z += dz; for (const o of circ) { o.x += dx; o.z += dz; }
@@ -285,7 +285,10 @@
       if (near) G.Audio.play(imp > 9 ? 'crash' : 'bump', G.U.clamp(imp / 16, 0.3, 1));
       if (imp > 6) G.FX.burst('spark', this.x + Math.cos(this.a) * this.type.len * 0.4, 0.8, this.z + Math.sin(this.a) * this.type.len * 0.4, 5, { spread: 5 });
       if (imp > 8 && near && G.FX.glass && Math.random() < 0.5) G.FX.glass(this.x, this.z);
-      this.damage((imp - 4) * 1.7 * (other ? Math.min(2, other.type.mass / this.type.mass) : 1), other);
+      const ratio = other ? Math.min(2, other.type.mass / this.type.mass) : 1;
+      // the player's ride is much tougher in crashes (about a third of the old damage vs cars)
+      const dmg = pv === this ? (imp - 5) * (other ? 0.6 * Math.min(1.5, ratio) : 0.9) : (imp - 4) * 1.7 * ratio;
+      this.damage(dmg, other);
       if (pv === this) G.shake = Math.min(1.2, (G.shake || 0) + imp * 0.04);
     }
     damage(amount, src) {
@@ -320,6 +323,7 @@
       if (this.driver && this.driver === G.player) { G.player.health = 0; G.Game.wasted(); }
       else if (this.driver && this.driver.isChar) { const c = this.driver; this.driver = null; this.ai = null; c.exitVehicle(this); c.knockDown(5, this.x, this.z, 100); }
       else { this.driver = null; this.ai = null; }
+      if (G.Break) G.Break.blast(this.x, this.z, 9);
       G.Events.emit('vehicleExplode', this);
     }
     updateVisual(dt, night) {
@@ -380,7 +384,7 @@
         if (G.U.dist2(v.x, v.z, cx, cz) > R2) continue;
         if (v.ai && v.ai.update) v.ai.update(dt);
         const moving = v.driver || v.speed > 0.05 || v.burn > 0 || (v.wrecked && v.age - v.wreckT < 20);
-        if (moving) v.physics(dt); else v.circles();
+        if (moving) { v.physics(dt); if (G.Break) G.Break.vehicle(v); } else v.circles();
         active.push(v);
       }
       for (let i = 0; i < active.length; i++) {

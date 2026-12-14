@@ -31,7 +31,7 @@ G.Game = (function () {
       sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.02; scene.add(sun); scene.add(sun.target);
       G.charTint = new THREE.Color(1, 1, 1); G.nightF = 0;
       G.FX.init(scene);
-      G.world = new G.World(); G.world.generate(); G.world.build(scene);
+      G.world = new G.World(); G.world.generate(); G.world.build(scene); G.Break.init(scene, G.world);
       G.UI.init(); G.UI.buildMapCanvas(); G.Mini.init(); G.Radio.init();
       this.buildStaticMarkers();
       this.buildRain();
@@ -65,7 +65,7 @@ G.Game = (function () {
         if (hi && n > 0.15) {
           const cx = this.cx, cz = this.cz, L = G.world.lamps;
           const near = [];
-          for (let i = 0; i < L.length; i++) { const d = (L[i][0] - cx) ** 2 + (L[i][1] - cz) ** 2; if (d < 3600) near.push([d, L[i]]); }
+          for (let i = 0; i < L.length; i++) { if (L[i].dead) continue; const d = (L[i][0] - cx) ** 2 + (L[i][1] - cz) ** 2; if (d < 3600) near.push([d, L[i]]); }
           near.sort((a, b) => a[0] - b[0]);
           this.lampLights.forEach((l, i) => { const q = near[i]; if (q) { l.position.set(q[1][0], 4.6, q[1][1]); l.userData.on = 1; } else l.userData.on = 0; });
         } else this.lampLights.forEach((l) => (l.userData.on = 0));
@@ -199,6 +199,7 @@ G.Game = (function () {
 
     // ---------- lifecycle ----------
     resetWorld() {
+      G.Break.reset();
       G.Missions.reset();
       if (G.Cast && G.Cast.clear) G.Cast.clear();
       G.Vehicles.clear(); G.Peds.clear(); G.Police.clear(true); G.Police.wanted = 0;
@@ -731,7 +732,7 @@ G.Game = (function () {
       if (!d) return;
       const was = this.transList || []; const now = [];
       if (G.space === 'world' && this.started) {
-        const bx = Math.floor((t.x / G.T - 2) / G.P), by = Math.floor((t.z / G.T - 2) / G.P);
+        const bx = Math.floor((t.x / G.T - G.R) / G.P), by = Math.floor((t.z / G.T - G.R) / G.P);
         for (let y = by - 1; y <= by + 2; y++) for (let x = bx - 1; x <= bx + 1; x++) {
           if (x < 0 || y < 0 || x >= G.NB || y >= G.NB) continue;
           for (const b of w.blockBuildings[y * G.NB + x]) if (this.rayHits(t.x, t.z, d, b)) now.push(b);
@@ -872,7 +873,7 @@ G.Game = (function () {
       G.Missions.update(dt);
       G.Dre.update(dt); G.Cast.update(dt); G.Side.update(dt);
       G.FX.update(dt);
-      G.Combat.updateBars();
+      G.Combat.updateBars(); G.Break.update(dt);
       this.updateWorldBits(dt);
       if (!this.alive) { this.deathT -= dt; if (this.deathT <= 0) { this.deathT = 99; this.respawn(); } }
       if (p.health <= 0 && this.alive) this.wasted();

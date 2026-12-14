@@ -200,7 +200,7 @@ G.Police = {
   roadblock() {
     const p = G.player, v = p.vehicle; if (!v || v.speed < 10) return;
     const sp = v.speed, ax = v.x + v.vx / sp * 90, az = v.z + v.vz / sp * 90, T = G.T, P = G.P;
-    const ix = G.U.clamp(Math.round((ax / T - 1) / P), 0, G.NB), iy = G.U.clamp(Math.round((az / T - 1) / P), 0, G.NB);
+    const ix = G.U.clamp(Math.round((ax / T - G.R / 2) / P), 0, G.NB), iy = G.U.clamp(Math.round((az / T - G.R / 2) / P), 0, G.NB);
     const cx = G.icx(ix), cz = G.icx(iy);
     if (G.Game.onScreen(cx, cz, 1.2)) return;
     let best = -1, bd = -2;
@@ -213,7 +213,7 @@ G.Police = {
     const dx = G.DX[best], dz = G.DZ[best], rx = G.DX[(best + 1) % 4], rz = G.DZ[(best + 1) % 4];
     const rb = { cars: [], cops: [], x: cx, z: cz };
     [-1, 1].forEach((s) => {
-      const x = cx + dx * 2.6 * T + rx * s * T * 0.55, z = cz + dz * 2.6 * T + rz * s * T * 0.55;
+      const x = cx + dx * (G.EDGE + 1.6 * T) + rx * s * G.LANE * 1.1, z = cz + dz * (G.EDGE + 1.6 * T) + rz * s * G.LANE * 1.1;
       const car = new G.Vehicle('police', null, x, z, Math.atan2(rz, rx) + (s > 0 ? Math.PI : 0));
       car.siren = true; car.persist = true; car.parked = true; car.driver = null; rb.cars.push(car);
       const c = this.spawnFoot(x + dx * 3, z + dz * 3, null); rb.cops.push(c);

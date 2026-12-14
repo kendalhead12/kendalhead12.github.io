@@ -15,10 +15,10 @@ G.Grid = class {
   addCircle(x, z, r) {
     const [tx, ty] = this.tileOf(x, z); const k = ty * this.w + tx;
     if (!this.circles.has(k)) this.circles.set(k, []);
-    this.circles.get(k).push({ x, z, r });
+    const c = { x, z, r }; this.circles.get(k).push(c); return c;
   }
   freeAt(x, z, r = 0.5) { const res = this.collideCircle(x, z, r); return !res.hit; }
-  collideCircle(x, z, r) {
+  collideCircle(x, z, r, veh) {
     let hit = false, nx = 0, nz = 0;
     const t = this.tile, U = G.U;
     for (let iter = 0; iter < 2; iter++) {
@@ -43,6 +43,7 @@ G.Grid = class {
         for (let ty = cy0; ty <= cy1; ty++) for (let tx = cx0; tx <= cx1; tx++) {
           const list = this.circles.get(ty * this.w + tx); if (!list) continue;
           for (const c of list) {
+            if (c.dead || (veh && c.brk)) continue;
             const dx = x - c.x, dz = z - c.z, d2 = dx * dx + dz * dz, rs = r + c.r;
             if (d2 < rs * rs && d2 > 1e-9) { const d = Math.sqrt(d2), p = rs - d; x += dx / d * p; z += dz / d * p; nx += dx / d; nz += dz / d; hit = true; }
           }
@@ -81,7 +82,7 @@ G.World = class {
     return this.dist[ty * this.N + tx];
   }
   blockOf(x, z) {
-    const bx = Math.floor((x / G.T - 2) / G.P), by = Math.floor((z / G.T - 2) / G.P);
+    const bx = Math.floor((x / G.T - G.R) / G.P), by = Math.floor((z / G.T - G.R) / G.P);
     if (bx < 0 || by < 0 || bx >= G.NB || by >= G.NB) return null;
     return this.blocks[by * G.NB + bx];
   }
@@ -89,12 +90,12 @@ G.World = class {
   unlockDocks() { }
   lockDocks() { }
   corner(bx, by, c) {
-    const T = G.T, ox = bx * G.P + 2, oy = by * G.P + 2;
+    const T = G.T, ox = bx * G.P + G.R, oy = by * G.P + G.R;
     const xs = [0.5, 9.5, 9.5, 0.5], zs = [0.5, 0.5, 9.5, 9.5];
     return { x: (ox + xs[c]) * T, z: (oy + zs[c]) * T };
   }
   curb(bx, by, side) {
-    const T = G.T, ox = bx * G.P + 2, oy = by * G.P + 2;
+    const T = G.T, ox = bx * G.P + G.R, oy = by * G.P + G.R;
     if (side === 'n') return { x: (ox + 5) * T, z: (oy + 0.5) * T };
     if (side === 's') return { x: (ox + 5) * T, z: (oy + 9.5) * T };
     if (side === 'w') return { x: (ox + 0.5) * T, z: (oy + 5) * T };
@@ -108,9 +109,9 @@ G.World = class {
     const N = this.N, P = G.P, NB = G.NB, TT = G.TT, U = G.U;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const i = y * N + x;
-      const road = (x % P < 2) || (y % P < 2);
+      const road = (x % P < G.R) || (y % P < G.R);
       this.type[i] = road ? TT.ROAD : TT.LOT;
-      const bx = U.clamp(Math.floor((x - 2) / P), 0, NB - 1), by = U.clamp(Math.floor((y - 2) / P), 0, NB - 1);
+      const bx = U.clamp(Math.floor((x - G.R) / P), 0, NB - 1), by = U.clamp(Math.floor((y - G.R) / P), 0, NB - 1);
       this.dist[i] = G.blockDistrict(bx, by);
     }
     const SPECIAL = {
@@ -129,7 +130,7 @@ G.World = class {
     };
     for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
       const d = G.blockDistrict(bx, by);
-      const b = { bx, by, d, ox: bx * P + 2, oy: by * P + 2, doors: [], kind: '' };
+      const b = { bx, by, d, ox: bx * P + G.R, oy: by * P + G.R, doors: [], kind: '' };
       b.ix0 = b.ox + 1; b.iy0 = b.oy + 1;
       this.blocks.push(b); this.blockBuildings.push([]);
       const base = [TT.GRASS, TT.LOT, TT.LOT, TT.LOT, TT.DIRT, TT.DOCK][d];
@@ -163,14 +164,14 @@ G.World = class {
         const ty = side === 1 || side === 3 ? b.oy + t : side === 0 ? b.oy : b.oy + 9;
         const x = (tx + 0.5) * G.T + (side === 1 ? 1.2 : side === 3 ? -1.2 : 0), z = (ty + 0.5) * G.T + (side === 0 ? -1.2 : side === 2 ? 1.2 : 0);
         const kind = frng.pick(b.d === 3 ? ['planter', 'newsbox', 'trash', 'hydrant'] : b.d === 0 ? ['hydrant', 'trash', 'trash', 'mailbox'] : ['hydrant', 'trash', 'newsbox']);
-        this.props.push({ x, z, kind }); this.grid.addCircle(x, z, 0.35);
+        this.props.push({ x, z, kind, circle: this.grid.addCircle(x, z, 0.35) });
       }
       // street trees on residential & downtown blocks
       if ((b.d === 0 || b.d === 3 || b.d === 1) && frng() < 0.6) {
         for (let k = 0; k < 2; k++) {
           const t = frng.int(2, 7), sideN = frng() < 0.5;
           const x = (b.ox + t + 0.5) * G.T, z = (sideN ? b.oy : b.oy + 9) * G.T + (sideN ? 2.6 : 1.4);
-          if (this.grid.freeAt(x, z, 1)) { this.trees.push({ x, z, s: frng.range(0.7, 0.95), c: frng.int(0, 2) }); this.grid.addCircle(x, z, 0.4); }
+          if (this.grid.freeAt(x, z, 1)) { this.trees.push({ x, z, s: frng.range(0.7, 0.95), c: frng.int(0, 2), circle: this.grid.addCircle(x, z, 0.4) }); }
         }
       }
     });
@@ -233,11 +234,11 @@ G.World = class {
   }
   tree(b, lx, ly, rng) {
     const T = G.T, x = (b.ix0 + lx + 0.5) * T + rng.range(-0.8, 0.8), z = (b.iy0 + ly + 0.5) * T + rng.range(-0.8, 0.8);
-    this.trees.push({ x, z, s: rng.range(0.8, 1.3), c: rng.int(0, 2), palm: b.d === 1 && rng() < 0.6 }); this.grid.addCircle(x, z, 0.6);
+    this.trees.push({ x, z, s: rng.range(0.8, 1.3), c: rng.int(0, 2), palm: b.d === 1 && rng() < 0.6, circle: this.grid.addCircle(x, z, 0.6) });
   }
   prop(b, lx, ly, kind, dx = 0, dz = 0, r = 0.6, rot = 0) {
     const T = G.T, x = (b.ix0 + lx + 0.5) * T + dx, z = (b.iy0 + ly + 0.5) * T + dz;
-    this.props.push({ x, z, kind, rot }); if (r > 0) this.grid.addCircle(x, z, r);
+    this.props.push({ x, z, kind, rot, circle: r > 0 ? this.grid.addCircle(x, z, r) : null });
   }
   cont(b, lx, ly, horiz, stack, rng) {
     const N = this.N, T = G.T;
@@ -602,14 +603,18 @@ G.World = class {
     };
     switch (t) {
       case TT.ROAD: {
-        const mx = x % P, my = y % P;
-        if (mx < 2 && my < 2) return this.stamp('ri' + v, (c, r) => { asphalt(c, r); if (v === 0) { c.fillStyle = '#2e2f33'; c.fillRect(6, 6, 4, 4); c.fillStyle = '#4a4b50'; c.fillRect(7, 7, 2, 2); } });
-        if (my < 2) {
-          if (mx === 2 || mx === 11) return this.stamp('ch' + my + v, (c, r) => { asphalt(c, r); c.fillStyle = '#dcdcd4'; for (let k = 1; k < 16; k += 4) c.fillRect(1, k, 14, 2); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 1; k < 16; k += 4) c.fillRect(1, k + 1, 14, 1); });
-          return this.stamp('rh' + my + v, (c, r) => { asphalt(c, r); c.fillStyle = '#d9b43a'; c.fillRect(2, my === 0 ? 15 : 0, 8, 1); if (v === 1) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(0, my === 0 ? 3 : 11, 16, 2); } });
+        const mx = x % P, my = y % P, R = G.R;
+        // where the yellow centre line falls inside this tile (pixel row/col), or -1
+        const cl = (m) => { const p = (R / 2 - m) * 16; return p < 0 || p > 16 ? -1 : Math.min(15, Math.max(0, Math.round(p) - (p >= 8 ? 1 : 0))); };
+        if (mx < R && my < R) return this.stamp('ri' + v, (c, r) => { asphalt(c, r); if (v === 0) { c.fillStyle = '#2e2f33'; c.fillRect(6, 6, 4, 4); c.fillStyle = '#4a4b50'; c.fillRect(7, 7, 2, 2); } });
+        if (my < R) {
+          if (mx === R || mx === P - 1) return this.stamp('ch' + my + v, (c, r) => { asphalt(c, r); c.fillStyle = '#dcdcd4'; for (let k = 1; k < 16; k += 4) c.fillRect(1, k, 14, 2); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 1; k < 16; k += 4) c.fillRect(1, k + 1, 14, 1); });
+          const ly = cl(my);
+          return this.stamp('rh' + my + v, (c, r) => { asphalt(c, r); if (ly >= 0) { c.fillStyle = '#d9b43a'; c.fillRect(2, ly, 8, 1); if (R % 2) c.fillRect(2, ly + 1, 8, 1); } if (v === 1) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(0, my < R / 2 ? 3 : 11, 16, 2); } });
         }
-        if (my === 2 || my === 11) return this.stamp('cv' + mx + v, (c, r) => { asphalt(c, r); c.fillStyle = '#dcdcd4'; for (let k = 1; k < 16; k += 4) c.fillRect(k, 1, 2, 14); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 1; k < 16; k += 4) c.fillRect(k + 1, 1, 1, 14); });
-        return this.stamp('rv' + mx + v, (c, r) => { asphalt(c, r); c.fillStyle = '#d9b43a'; c.fillRect(mx === 0 ? 15 : 0, 2, 1, 8); if (v === 1) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(mx === 0 ? 3 : 11, 0, 2, 16); } });
+        if (my === R || my === P - 1) return this.stamp('cv' + mx + v, (c, r) => { asphalt(c, r); c.fillStyle = '#dcdcd4'; for (let k = 1; k < 16; k += 4) c.fillRect(k, 1, 2, 14); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 1; k < 16; k += 4) c.fillRect(k + 1, 1, 1, 14); });
+        const lx = cl(mx);
+        return this.stamp('rv' + mx + v, (c, r) => { asphalt(c, r); if (lx >= 0) { c.fillStyle = '#d9b43a'; c.fillRect(lx, 2, 1, 8); if (R % 2) c.fillRect(lx + 1, 2, 1, 8); } if (v === 1) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(mx < R / 2 ? 3 : 11, 0, 2, 16); } });
       }
       case TT.SIDE: {
         const isR = (a, b) => this.typeAt(a, b) === TT.ROAD;
@@ -824,18 +829,19 @@ G.World = class {
     // trees: trunk + two-tone layered canopy; palms in South Carlington
     const leafy = this.trees.filter((t) => !t.palm), palms = this.trees.filter((t) => t.palm);
     const greens = [0x3f7a2e, 0x2f6a35, 0x5a8a2a];
-    inst(new THREE.CylinderGeometry(0.22, 0.32, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0x5a3a22 }), leafy, (t) => { dummy.position.set(t.x, 1.2 * t.s, t.z); dummy.scale.set(1, t.s, 1); });
+    const mTrunk = inst(new THREE.CylinderGeometry(0.22, 0.32, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0x5a3a22 }), leafy, (t) => { dummy.position.set(t.x, 1.2 * t.s, t.z); dummy.scale.set(1, t.s, 1); });
     const canopyGeo = new THREE.IcosahedronGeometry(1.7, 1);
-    inst(canopyGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), leafy, (t, i) => { dummy.position.set(t.x, 2.7 * t.s + 0.6, t.z); dummy.scale.set(t.s, t.s * 0.85, t.s); dummy.rotation.set(0, i, 0); return greens[t.c]; });
-    inst(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), leafy, (t, i) => { dummy.position.set(t.x + 0.4, 3.9 * t.s + 0.6, t.z - 0.3); dummy.scale.set(t.s, t.s * 0.8, t.s); dummy.rotation.set(0, i * 2, 0); return G.U.lerp(0, 1, 1) && [0x5a9a3a, 0x4a8a45, 0x7aa83a][t.c]; });
-    inst(new THREE.CylinderGeometry(0.16, 0.26, 6, 5), new THREE.MeshLambertMaterial({ color: 0x8a6a42 }), palms, (t) => { dummy.position.set(t.x, 3 * t.s, t.z); dummy.scale.set(1, t.s, 1); dummy.rotation.set(0.08, 0, 0.06); });
-    inst(new THREE.ConeGeometry(2.4, 1.2, 7), new THREE.MeshLambertMaterial({ color: 0x4f8a2a, flatShading: true }), palms, (t, i) => { dummy.position.set(t.x, 6 * t.s, t.z); dummy.scale.set(t.s, t.s, t.s); dummy.rotation.set(Math.PI, i, 0); });
+    const mCan1 = inst(canopyGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), leafy, (t, i) => { dummy.position.set(t.x, 2.7 * t.s + 0.6, t.z); dummy.scale.set(t.s, t.s * 0.85, t.s); dummy.rotation.set(0, i, 0); return greens[t.c]; });
+    const mCan2 = inst(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), leafy, (t, i) => { dummy.position.set(t.x + 0.4, 3.9 * t.s + 0.6, t.z - 0.3); dummy.scale.set(t.s, t.s * 0.8, t.s); dummy.rotation.set(0, i * 2, 0); return G.U.lerp(0, 1, 1) && [0x5a9a3a, 0x4a8a45, 0x7aa83a][t.c]; });
+    const mPalm = inst(new THREE.CylinderGeometry(0.16, 0.26, 6, 5), new THREE.MeshLambertMaterial({ color: 0x8a6a42 }), palms, (t) => { dummy.position.set(t.x, 3 * t.s, t.z); dummy.scale.set(1, t.s, 1); dummy.rotation.set(0.08, 0, 0.06); });
+    const mFrond = inst(new THREE.ConeGeometry(2.4, 1.2, 7), new THREE.MeshLambertMaterial({ color: 0x4f8a2a, flatShading: true }), palms, (t, i) => { dummy.position.set(t.x, 6 * t.s, t.z); dummy.scale.set(t.s, t.s, t.s); dummy.rotation.set(Math.PI, i, 0); });
     // street lamps: arm reaching over the road
     const lamps = [];
     this.blocks.forEach((b) => {
       const { ox, oy } = b;
       lamps.push([(ox + 5) * T, oy * T + 0.5, 0, -1], [(ox + 5) * T, (oy + 10) * T - 0.5, 0, 1], [ox * T + 0.5, (oy + 5) * T, -1, 0], [(ox + 10) * T - 0.5, (oy + 5) * T, 1, 0]);
     });
+    const lampCircles = [];
     this.lamps = lamps.map(([x, z, dx, dz]) => [x + dx * 1.6, z + dz * 1.6]); // light position (head)
     const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 5.4, 6), new THREE.MeshLambertMaterial({ color: 0x3a3d42 }), lamps.length);
     const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.12, 1.8), new THREE.MeshLambertMaterial({ color: 0x3a3d42 }), lamps.length);
@@ -850,13 +856,13 @@ G.World = class {
       dummy.position.set(x + dx * 0.8, 5.35, z + dz * 0.8); dummy.rotation.set(0, ry, 0); dummy.updateMatrix(); arm.setMatrixAt(i, dummy.matrix);
       dummy.position.set(x + dx * 1.6, 5.25, z + dz * 1.6); dummy.updateMatrix(); head.setMatrixAt(i, dummy.matrix);
       dummy.position.set(x + dx * 1.6, 0.07, z + dz * 1.6); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.updateMatrix(); glow.setMatrixAt(i, dummy.matrix);
-      this.grid.addCircle(x, z, 0.25);
+      lampCircles.push(this.grid.addCircle(x, z, 0.25));
     });
     pole.castShadow = true; scene.add(pole); scene.add(arm); scene.add(head); scene.add(glow);
     // traffic lights
     const tl = [];
     for (let iy = 0; iy <= G.NB; iy++) for (let ix = 0; ix <= G.NB; ix++) {
-      const cx = G.icx(ix), cz = G.icx(iy), o = T + 0.45;
+      const cx = G.icx(ix), cz = G.icx(iy), o = G.EDGE + 0.45;
       [[-1, -1, 'ns'], [1, -1, 'ew'], [1, 1, 'ns'], [-1, 1, 'ew']].forEach(([sx, sz, ax]) => {
         const x = cx + sx * o, z = cz + sz * o;
         const tx = Math.floor(x / T), tz = Math.floor(z / T);
@@ -873,7 +879,7 @@ G.World = class {
       dummy.position.set(l.x, 2.1, l.z); dummy.updateMatrix(); tpole.setMatrixAt(i, dummy.matrix);
       dummy.position.set(l.x, 4.4, l.z); dummy.updateMatrix(); tbox.setMatrixAt(i, dummy.matrix);
       dummy.position.set(l.x, 4.9, l.z); dummy.updateMatrix(); thead.setMatrixAt(i, dummy.matrix); thead.setColorAt(i, col.setHex(0x22aa22));
-      this.grid.addCircle(l.x, l.z, 0.22);
+      l.circle = this.grid.addCircle(l.x, l.z, 0.22);
     });
     tpole.castShadow = true; scene.add(tpole); scene.add(tbox); scene.add(thead); this.tlHeads = thead;
     // containers
@@ -888,9 +894,19 @@ G.World = class {
     // small box props
     const PR = { pump: [0.8, 1.5, 0.6, 0xc0392b], dumpster: [2.2, 1.5, 1.3, 0x2f6b3a], bench: [2, 0.6, 0.7, 0x7a5232], booth: [2.4, 2.6, 2.4, 0x8a8f96], barrel: [0.9, 1.1, 0.9, 0x3d5a8a], rubble: [1.8, 0.5, 1.6, 0x6a645a], hydrant: [0.4, 0.8, 0.4, 0xd0302a], trash: [0.6, 0.9, 0.6, 0x3a4a3a], newsbox: [0.6, 1.0, 0.5, 0x2a5aa0], mailbox: [0.6, 1.1, 0.5, 0x2a3f8a], planter: [1.4, 0.7, 1.4, 0x8a7a6a], grave: [0.8, 1.0, 0.25, 0x9a9890], grill: [0.8, 0.9, 0.6, 0x222222], boombox: [0.8, 0.5, 0.35, 0x1c1c1c], tires: [1.1, 0.7, 1.1, 0x1a1a1a] };
     const boxes = this.props.filter((p) => PR[p.kind]);
-    inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), boxes, (p) => { const s = PR[p.kind]; dummy.scale.set(s[0], s[1], s[2]); dummy.position.set(p.x, s[1] / 2, p.z); dummy.rotation.set(0, p.rot || 0, 0); return s[3]; });
+    const mBox = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), boxes, (p) => { const s = PR[p.kind]; dummy.scale.set(s[0], s[1], s[2]); dummy.position.set(p.x, s[1] / 2, p.z); dummy.rotation.set(0, p.rot || 0, 0); return s[3]; });
     // planter bushes + bench backs
-    inst(new THREE.IcosahedronGeometry(0.7, 0), new THREE.MeshLambertMaterial({ color: 0x3f7a2e, flatShading: true }), this.props.filter((p) => p.kind === 'planter'), (p) => { dummy.position.set(p.x, 1.1, p.z); });
+    const mBush = inst(new THREE.IcosahedronGeometry(0.7, 0), new THREE.MeshLambertMaterial({ color: 0x3f7a2e, flatShading: true }), this.props.filter((p) => p.kind === 'planter'), (p) => { dummy.position.set(p.x, 1.1, p.z); });
+    // ---- breakables: things a car can knock over (see breakables.js) ----
+    const brk = this.breakables = [];
+    const add = (kind, x, z, r, parts, circle, extra) => { if (circle) circle.brk = true; brk.push(Object.assign({ kind, x, z, r, parts: parts.filter((p) => p[0]), circle }, extra)); };
+    lamps.forEach(([x, z], i) => add('lamp', x, z, 0.3, [[pole, i], [arm, i], [head, i]], lampCircles[i], { lamp: i, hide: [[glow, i]] }));
+    tl.forEach((l, i) => add('tlight', l.x, l.z, 0.3, [[tpole, i], [tbox, i], [thead, i]], l.circle, {}));
+    leafy.forEach((t, i) => add('tree', t.x, t.z, t.circle ? t.circle.r : 0.5, [[mTrunk, i], [mCan1, i], [mCan2, i]], t.circle, { h: 4.5 * t.s }));
+    palms.forEach((t, i) => add('palm', t.x, t.z, t.circle ? t.circle.r : 0.5, [[mPalm, i], [mFrond, i]], t.circle, { h: 6.5 * t.s }));
+    const SMALL = { hydrant: 1, trash: 1, newsbox: 1, mailbox: 1, bench: 1, barrel: 1, planter: 1, tires: 1, grill: 1, boombox: 1, pump: 1, dumpster: 1, booth: 1 };
+    const planters = this.props.filter((p) => p.kind === 'planter');
+    boxes.forEach((p, i) => { if (!SMALL[p.kind]) return; const parts = [[mBox, i]]; if (p.kind === 'planter') parts.push([mBush, planters.indexOf(p)]); add(p.kind, p.x, p.z, p.circle ? p.circle.r : 0.5, parts, p.circle, {}); });
     // basketball hoops
     this.props.filter((p) => p.kind === 'hoop').forEach((p) => {
       const g = new THREE.Group();

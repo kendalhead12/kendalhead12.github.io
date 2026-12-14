@@ -365,7 +365,7 @@ G.PedAI = class {
   nearestNode() {
     const T = G.T, P = G.P, c = this.c;
     let best = null, bd = 1e9;
-    const bx0 = Math.floor((c.x / T - 2) / P), by0 = Math.floor((c.z / T - 2) / P);
+    const bx0 = Math.floor((c.x / T - G.R) / P), by0 = Math.floor((c.z / T - G.R) / P);
     for (let by = by0 - 1; by <= by0 + 1; by++) for (let bx = bx0 - 1; bx <= bx0 + 1; bx++) {
       if (!G.PedAI.valid(bx, by)) continue;
       for (let k = 0; k < 4; k++) { const p = G.world.corner(bx, by, k), d = G.U.dist2(p.x, p.z, c.x, c.z); if (d < bd) { bd = d; best = { bx, by, c: k }; } }
@@ -656,7 +656,7 @@ G.Peds = {
     for (let k = 0; k < 6; k++) {
       const a = Math.random() * Math.PI * 2, r = G.U.rand(38, 75);
       const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-      const bx = Math.floor((x / G.T - 2) / G.P), by = Math.floor((z / G.T - 2) / G.P);
+      const bx = Math.floor((x / G.T - G.R) / G.P), by = Math.floor((z / G.T - G.R) / G.P);
       if (!G.PedAI.valid(bx, by)) continue;
       const node = { bx, by, c: G.U.randi(0, 3) };
       const np = G.PedAI.pos(node);

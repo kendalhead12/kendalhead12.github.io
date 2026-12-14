@@ -5,9 +5,10 @@
 window.G = {};
 (function () {
   G.T = 4;          // world units per tile
-  G.P = 12;         // tiles per block pitch (2 road + 10 block)
+  G.R = 3;          // road width in tiles (was 2: roads are 50% wider now)
+  G.P = G.R + 10;   // tiles per block pitch (road + 10 block)
   G.NB = 14;        // blocks per side (the city grew)
-  G.N = G.NB * G.P + 2; // tiles per side (closing road)
+  G.N = G.NB * G.P + G.R; // tiles per side (closing road)
 
   const U = G.U = {
     clamp: (v, a, b) => (v < a ? a : v > b ? b : v),
@@ -36,7 +37,9 @@ window.G = {};
   // Directions: 0=E(+x) 1=S(+z) 2=W(-x) 3=N(-z)
   G.DX = [1, 0, -1, 0];
   G.DZ = [0, 1, 0, -1];
-  G.icx = (i) => (i * G.P + 1) * G.T; // intersection center coordinate
+  G.icx = (i) => (i * G.P + G.R / 2) * G.T;
+  G.EDGE = G.R * G.T / 2; // intersection center to road edge
+  G.LANE = G.R * G.T / 4; // road center line to lane center // intersection center coordinate
 
   // ---------- districts ----------
   // id order keeps the base ground types: 0 res/grass, 1 shop/lot, 2 old/lot, 3 down/lot, 4 ind/dirt, 5 docks/dock
