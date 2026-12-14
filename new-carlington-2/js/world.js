@@ -91,7 +91,7 @@ G.World = class {
   lockDocks() { }
   corner(bx, by, c) {
     const T = G.T, ox = bx * G.P + G.R, oy = by * G.P + G.R;
-    const xs = [0.5, 9.5, 9.5, 0.5], zs = [0.5, 0.5, 9.5, 9.5];
+    const xs = [1, 9, 9, 1], zs = [1, 1, 9, 9]; // inside the rounded kerb
     return { x: (ox + xs[c]) * T, z: (oy + zs[c]) * T };
   }
   curb(bx, by, side) {
@@ -578,9 +578,51 @@ G.World = class {
   // =============== rendering ===============
   build(scene) {
     this.scene = scene;
+    this.genHeights();
+    const before = new Set(scene.children);
     this.buildGround(scene);
     this.buildBuildings(scene);
     this.buildProps(scene);
+    // everything above was laid out on flat ground: lift it onto the terrain
+    G.liftObjects(scene.children.filter((o) => !before.has(o) && !o.userData.terrain));
+    this.buildings.forEach((b) => { b.baseH = G.hAt((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2); });
+  }
+
+  // ---------- terrain: a height per intersection, flat terraces per block ----------
+  genHeights() {
+    const NB = G.NB, M = NB + 1, U = G.U, rng = U.rng(4242);
+    const BASE = [5, 1.5, 11, 3, 6.5, 0]; // west, south, old, downtown, east, docks
+    let h = new Float32Array(M * M);
+    for (let iy = 0; iy < M; iy++) for (let ix = 0; ix < M; ix++) {
+      let sum = 0, n = 0;
+      for (const [bx, by] of [[ix - 1, iy - 1], [ix, iy - 1], [ix - 1, iy], [ix, iy]]) { if (bx < 0 || by < 0 || bx >= NB || by >= NB) continue; sum += BASE[G.blockDistrict(bx, by)]; n++; }
+      h[iy * M + ix] = sum / n + (rng() - 0.5) * 3.2;
+    }
+    // smooth, keep the shoreline low, then limit how steep any street gets
+    for (let pass = 0; pass < 2; pass++) {
+      const o = h.slice();
+      for (let iy = 0; iy < M; iy++) for (let ix = 0; ix < M; ix++) {
+        let s2 = o[iy * M + ix] * 2, n = 2;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = ix + dx, y = iy + dy; if (x < 0 || y < 0 || x >= M || y >= M) continue; s2 += o[y * M + x]; n++; }
+        h[iy * M + ix] = s2 / n;
+      }
+    }
+    for (let iy = 0; iy < M; iy++) for (let ix = 0; ix < M; ix++) {
+      const edge = Math.min(ix, iy, NB - ix, NB - iy);
+      const i = iy * M + ix;
+      if (edge === 0) h[i] = Math.min(h[i], 0.6); else if (edge === 1) h[i] = Math.min(h[i], 4.5);
+      h[i] = Math.max(0, h[i]);
+      // docks and the waterfront stay at sea level for the cranes and containers
+      if (ix >= 9 && iy >= 5) h[i] = Math.min(h[i], 0.4);
+    }
+    for (let it = 0; it < 6; it++) for (let iy = 0; iy < M; iy++) for (let ix = 0; ix < M; ix++) {
+      for (const [dx, dy] of [[1, 0], [0, 1]]) { const x = ix + dx, y = iy + dy; if (x >= M || y >= M) continue; const a = iy * M + ix, c = y * M + x, d = h[c] - h[a]; if (Math.abs(d) > 4.2) { const k = (Math.abs(d) - 4.2) / 2 * Math.sign(d); h[a] += k; h[c] -= k; } }
+    }
+    for (let i = 0; i < h.length; i++) h[i] = Math.round(h[i] * 4) / 4;
+    this.hN = h;
+    // each block is a flat terrace at the average of its four corners
+    this.plat = new Float32Array(NB * NB);
+    for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) this.plat[by * NB + bx] = Math.round((h[by * M + bx] + h[by * M + bx + 1] + h[(by + 1) * M + bx] + h[(by + 1) * M + bx + 1]) / 4 * 2) / 2;
   }
 
   stamp(key, draw) {
@@ -606,15 +648,17 @@ G.World = class {
         const mx = x % P, my = y % P, R = G.R;
         // where the yellow centre line falls inside this tile (pixel row/col), or -1
         const cl = (m) => { const p = (R / 2 - m) * 16; return p < 0 || p > 16 ? -1 : Math.min(15, Math.max(0, Math.round(p) - (p >= 8 ? 1 : 0))); };
+        // dashed white lane dividers halfway across each side of the road (R >= 4)
+        const ld = (m) => { if (R < 4) return -1; for (const q of [R / 4, 3 * R / 4]) { const p = (q - m) * 16; if (p >= 0 && p <= 16) return Math.min(15, Math.max(0, Math.round(p) - (p >= 8 ? 1 : 0))); } return -1; };
         if (mx < R && my < R) return this.stamp('ri' + v, (c, r) => { asphalt(c, r); if (v === 0) { c.fillStyle = '#2e2f33'; c.fillRect(6, 6, 4, 4); c.fillStyle = '#4a4b50'; c.fillRect(7, 7, 2, 2); } });
         if (my < R) {
           if (mx === R || mx === P - 1) return this.stamp('ch' + my + v, (c, r) => { asphalt(c, r); c.fillStyle = '#dcdcd4'; for (let k = 1; k < 16; k += 4) c.fillRect(1, k, 14, 2); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 1; k < 16; k += 4) c.fillRect(1, k + 1, 14, 1); });
-          const ly = cl(my);
-          return this.stamp('rh' + my + v, (c, r) => { asphalt(c, r); if (ly >= 0) { c.fillStyle = '#d9b43a'; c.fillRect(2, ly, 8, 1); if (R % 2) c.fillRect(2, ly + 1, 8, 1); } if (v === 1) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(0, my < R / 2 ? 3 : 11, 16, 2); } });
+          const ly = cl(my), dy = (x % 2) ? ld(my) : -1;
+          return this.stamp('rh' + my + v + (dy >= 0 ? 'd' : ''), (c, r) => { asphalt(c, r); if (dy >= 0) { c.fillStyle = '#d8d8d0'; c.fillRect(3, dy, 10, 1); } if (ly >= 0) { c.fillStyle = '#d9b43a'; c.fillRect(2, ly, 8, 1); if (R % 2) c.fillRect(2, ly + 1, 8, 1); } if (v === 1) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(0, my < R / 2 ? 3 : 11, 16, 2); } });
         }
         if (my === R || my === P - 1) return this.stamp('cv' + mx + v, (c, r) => { asphalt(c, r); c.fillStyle = '#dcdcd4'; for (let k = 1; k < 16; k += 4) c.fillRect(k, 1, 2, 14); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 1; k < 16; k += 4) c.fillRect(k + 1, 1, 1, 14); });
-        const lx = cl(mx);
-        return this.stamp('rv' + mx + v, (c, r) => { asphalt(c, r); if (lx >= 0) { c.fillStyle = '#d9b43a'; c.fillRect(lx, 2, 1, 8); if (R % 2) c.fillRect(lx + 1, 2, 1, 8); } if (v === 1) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(mx < R / 2 ? 3 : 11, 0, 2, 16); } });
+        const lx = cl(mx), dx = (y % 2) ? ld(mx) : -1;
+        return this.stamp('rv' + mx + v + (dx >= 0 ? 'd' : ''), (c, r) => { asphalt(c, r); if (dx >= 0) { c.fillStyle = '#d8d8d0'; c.fillRect(dx, 3, 1, 10); } if (lx >= 0) { c.fillStyle = '#d9b43a'; c.fillRect(lx, 2, 1, 8); if (R % 2) c.fillRect(lx + 1, 2, 1, 8); } if (v === 1) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(mx < R / 2 ? 3 : 11, 0, 2, 16); } });
       }
       case TT.SIDE: {
         const isR = (a, b) => this.typeAt(a, b) === TT.ROAD;
@@ -655,6 +699,28 @@ G.World = class {
     }
   }
 
+  roundCorners(D, rowB, px0, py0, pw, ph) {
+    const RC = G.CORNER * 16, TT = G.TT; // radius in pixels
+    const rng = G.U.rng(px0 * 31 + py0 + 7);
+    for (const bl of this.blocks) {
+      const X0 = bl.ox * 16, Y0 = bl.oy * 16, X1 = (bl.ox + 10) * 16, Y1 = (bl.oy + 10) * 16;
+      for (const [cxp, cyp, sx, sy, tx, ty] of [[X0, Y0, 1, 1, bl.ox, bl.oy], [X1, Y0, -1, 1, bl.ox + 9, bl.oy], [X0, Y1, 1, -1, bl.ox, bl.oy + 9], [X1, Y1, -1, -1, bl.ox + 9, bl.oy + 9]]) {
+        if (this.typeAt(tx, ty) !== TT.SIDE) continue;
+        const ccx = cxp + sx * RC, ccy = cyp + sy * RC;
+        for (let j = 0; j < RC; j++) for (let i = 0; i < RC; i++) {
+          const gx = sx > 0 ? cxp + i : cxp - 1 - i, gy = sy > 0 ? cyp + j : cyp - 1 - j;
+          const lx = gx - px0, ly = gy - py0; if (lx < 0 || ly < 0 || lx >= pw || ly >= ph) continue;
+          const d = Math.hypot(gx + 0.5 - ccx, gy + 0.5 - ccy); if (d < RC - 2.2) continue;
+          const o = ly * rowB + lx * 4;
+          let c;
+          if (d >= RC) { const n = 54 + ((rng() * 9) | 0); c = [n + 4, n + 5, n + 10]; }
+          else if (d >= RC - 0.9) c = [74, 74, 74];
+          else c = [210, 208, 198];
+          D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2];
+        }
+      }
+    }
+  }
   buildGround(scene) {
     const N = this.N, CH = 64, T = G.T, TT = G.TT;
     this.groundMeshes = [];
@@ -667,6 +733,8 @@ G.World = class {
         const s = this.tileStamp(cx * CH + tx, cy * CH + ty);
         for (let r = 0; r < 16; r++) D.set(s.subarray(r * 64, r * 64 + 64), (ty * 16 + r) * rowB + tx * 64);
       }
+      // rounded kerbs: cut a quarter circle of road into each block's corners
+      this.roundCorners(D, rowB, cx * CH * 16, cy * CH * 16, w * 16, h * 16);
       // baked ambient occlusion: darken ground hugging buildings and containers
       for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
         const gx = cx * CH + tx, gy = cy * CH + ty;
@@ -690,8 +758,13 @@ G.World = class {
       const t = G.Tex.tex(c, false); t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
       const mat = new THREE.MeshPhongMaterial({ map: t, shininess: 10, specular: 0x111111 });
       this.groundMat.push(mat);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w * T, h * T), mat);
-      m.rotation.x = -Math.PI / 2; m.position.set(cx * CH * T + w * T / 2, 0, cy * CH * T + h * T / 2);
+      const geo = new THREE.PlaneGeometry(w * T, h * T, w, h);
+      const ox0 = cx * CH * T + w * T / 2, oz0 = cy * CH * T + h * T / 2, gp = geo.attributes.position;
+      // plane is rotated -90deg about x: local (x, y, z) -> world (x, z, -y)
+      for (let k = 0; k < gp.count; k++) gp.setZ(k, G.hAt(ox0 + gp.getX(k), oz0 - gp.getY(k)));
+      gp.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, mat);
+      m.rotation.x = -Math.PI / 2; m.position.set(ox0, 0, oz0); m.userData.terrain = true;
       m.receiveShadow = true; scene.add(m); this.groundMeshes.push(m);
     }
     // sea
@@ -699,11 +772,11 @@ G.World = class {
     this.waterTex = wt;
     this.seaMat = new THREE.MeshPhongMaterial({ map: wt, shininess: 60, specular: 0x446688 });
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(3200, 3200), this.seaMat);
-    sea.rotation.x = -Math.PI / 2; sea.position.set(N * T / 2, -0.6, N * T / 2); scene.add(sea);
+    sea.rotation.x = -Math.PI / 2; sea.position.set(N * T / 2, -0.6, N * T / 2); sea.userData.terrain = true; scene.add(sea);
     const rimMat = new THREE.MeshLambertMaterial({ color: 0x55534e });
     const L = N * T;
     [[L / 2, -0.6, L + 0.6, 1.2], [L / 2, L + 0.6, L + 0.6, 1.2], [-0.6, L / 2, 1.2, L], [L + 0.6, L / 2, 1.2, L]].forEach(([x, z, w, d]) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), rimMat); m.position.set(x, -0.1, z); scene.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), rimMat); m.position.set(x, -0.1, z); m.userData.terrain = true; scene.add(m);
     });
     // basketball courts (painted lines)
     this.courts.forEach((ct) => {
@@ -862,7 +935,7 @@ G.World = class {
     // traffic lights
     const tl = [];
     for (let iy = 0; iy <= G.NB; iy++) for (let ix = 0; ix <= G.NB; ix++) {
-      const cx = G.icx(ix), cz = G.icx(iy), o = G.EDGE + 0.45;
+      const cx = G.icx(ix), cz = G.icx(iy), o = G.EDGE + G.CORNER * T * 0.36;
       [[-1, -1, 'ns'], [1, -1, 'ew'], [1, 1, 'ns'], [-1, 1, 'ew']].forEach(([sx, sz, ax]) => {
         const x = cx + sx * o, z = cz + sz * o;
         const tx = Math.floor(x / T), tz = Math.floor(z / T);
@@ -999,6 +1072,60 @@ G.World = class {
     const C = { g: 0x2bd12b, y: 0xf2c12b, r: 0xe0312b };
     this.tlights.forEach((l, i) => { const ph = phaseFn(l.ix, l.iy); this.tlHeads.setColorAt(i, col.setHex(C[ph[l.ax]])); });
     if (this.tlHeads.instanceColor) this.tlHeads.instanceColor.needsUpdate = true;
+  }
+};
+
+// ============================================================
+// Terrain height lookup + lifting flat-built scenery onto it
+// ============================================================
+G.hAt = function (x, z) {
+  const w = G.world; if (!w || !w.hN) return 0;
+  const T = G.T, P = G.P, R = G.R, NB = G.NB, M = NB + 1;
+  const tx = x / T, tz = z / T;
+  if (tx < -2 || tz < -2 || tx > G.N + 2 || tz > G.N + 2) return 0; // interiors live far outside the city
+  // streets: smooth blend between the four surrounding intersections
+  let u = (tx - R / 2) / P, v = (tz - R / 2) / P;
+  u = u < 0 ? 0 : u > NB ? NB : u; v = v < 0 ? 0 : v > NB ? NB : v;
+  let i0 = Math.floor(u), j0 = Math.floor(v); if (i0 >= NB) i0 = NB - 1; if (j0 >= NB) j0 = NB - 1;
+  let fu = u - i0, fv = v - j0; fu = fu * fu * (3 - 2 * fu); fv = fv * fv * (3 - 2 * fv);
+  const H = w.hN, a = H[j0 * M + i0], b = H[j0 * M + i0 + 1], c = H[(j0 + 1) * M + i0], d = H[(j0 + 1) * M + i0 + 1];
+  let h = (a + (b - a) * fu) * (1 - fv) + (c + (d - c) * fu) * fv;
+  // blocks: flat terrace, the sidewalk ring ramps between street and terrace
+  const bx = Math.floor((tx - R) / P), by = Math.floor((tz - R) / P);
+  if (bx >= 0 && by >= 0 && bx < NB && by < NB) {
+    const lx = tx - (bx * P + R), ly = tz - (by * P + R);
+    if (lx >= 0 && ly >= 0 && lx <= 10 && ly <= 10) {
+      let e = Math.min(lx, 10 - lx, ly, 10 - ly);
+      if (e > 0) { e = e >= 1 ? 1 : e * e * (3 - 2 * e); h += (w.plat[by * NB + bx] - h) * e; }
+    }
+  }
+  return h;
+};
+G.liftObjects = function (list) {
+  const uses = new Map(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
+  list.forEach((o) => o.traverse((c) => { if (c.geometry) uses.set(c.geometry, (uses.get(c.geometry) || 0) + 1); }));
+  for (const o of list) {
+    if (o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); m4.elements[13] += G.hAt(m4.elements[12], m4.elements[14]); o.setMatrixAt(i, m4); }
+      o.instanceMatrix.needsUpdate = true; continue;
+    }
+    const g = o.geometry;
+    if (o.isMesh && g && uses.get(g) === 1 && o.rotation.x === 0 && o.rotation.z === 0 && o.scale.x === 1 && o.scale.z === 1) {
+      if (!g.boundingBox) g.computeBoundingBox();
+      const bb = g.boundingBox;
+      if (bb.max.x - bb.min.x > 14 || bb.max.z - bb.min.z > 14) {
+        // big merged geometry: lift each vertex by the ground under it
+        o.updateMatrixWorld(true);
+        const pos = g.attributes.position, cy = Math.cos(o.rotation.y), sy = Math.sin(o.rotation.y);
+        for (let k = 0; k < pos.count; k++) {
+          const lx = pos.getX(k), lz = pos.getZ(k);
+          const wx = o.position.x + lx * cy + lz * sy, wz = o.position.z - lx * sy + lz * cy;
+          pos.setY(k, pos.getY(k) + G.hAt(wx, wz));
+        }
+        pos.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere(); continue;
+      }
+    }
+    o.position.y += G.hAt(o.position.x, o.position.z);
   }
 };
 

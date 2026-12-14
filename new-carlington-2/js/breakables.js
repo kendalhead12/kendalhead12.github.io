@@ -40,17 +40,17 @@ G.Break = (function () {
 
   // build a free-standing copy of the object (pivot at its base) and hide the instances
   function detach(b) {
-    const g = new THREE.Group();
+    const g = new THREE.Group(); b.h0 = G.hAt(b.x, b.z);
     b.saved = [];
     for (const [mesh, i] of b.parts) {
       mesh.getMatrixAt(i, M4); b.saved.push(M4.clone());
       const m = new THREE.Mesh(mesh.geometry, partMat(mesh, i));
-      m.matrixAutoUpdate = false; m.matrix.copy(M4); m.matrix.elements[12] -= b.x; m.matrix.elements[14] -= b.z;
+      m.matrixAutoUpdate = false; m.matrix.copy(M4); m.matrix.elements[12] -= b.x; m.matrix.elements[13] -= b.h0; m.matrix.elements[14] -= b.z;
       m.castShadow = mesh.castShadow; g.add(m);
       mesh.setMatrixAt(i, ZERO); mesh.instanceMatrix.needsUpdate = true;
     }
     b.savedH = (b.hide || []).map(([mesh, i]) => { mesh.getMatrixAt(i, M4); const m = M4.clone(); mesh.setMatrixAt(i, ZERO); mesh.instanceMatrix.needsUpdate = true; return m; });
-    g.position.set(b.x, 0, b.z); scene.add(g);
+    g.position.set(b.x, b.h0, b.z); scene.add(g);
     return g;
   }
   function restore(b) {
@@ -120,9 +120,10 @@ G.Break = (function () {
       // lie on the side once it lands: lerp toward a resting tilt
       g.quaternion.setFromAxisAngle(d.axis, d.th);
     }
-    g.position.set(d.x, d.y, d.z);
+    const gh = G.hAt(d.x, d.z);
+    g.position.set(d.x, d.y + gh, d.z);
     // fade out by sinking after a while
-    if (d.t > 30) { g.position.y = d.y - (d.t - 30) * 0.6; if (d.t > 33) return false; }
+    if (d.t > 30) { g.position.y = gh + d.y - (d.t - 30) * 0.6; if (d.t > 33) return false; }
     return true;
   }
 

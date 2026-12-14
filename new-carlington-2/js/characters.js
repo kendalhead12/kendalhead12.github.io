@@ -120,7 +120,7 @@ G.Character = class {
     if (row !== this.row || col !== this.col) { this.row = row; this.col = col; G.Sprites.setFrame(this.sheet, row, col); }
     if (G.charTint) this.sprite.material.color.copy(G.charTint);
   }
-  sync() { this.sprite.position.set(this.x, 0, this.z); this.shadow.position.set(this.x, 0.05, this.z); }
+  sync() { const h = G.hAt(this.x, this.z); this.sprite.position.set(this.x, h, this.z); this.shadow.position.set(this.x, h + 0.08, this.z); }
 
   // ---------- combat ----------
   punch() { // light attack, advances the combo
@@ -176,8 +176,9 @@ G.Character = class {
     const d = G.ATTACKS[type] || G.ATTACKS.jab;
     if (this.dodgeT > 0.08) { if (this === G.player) G.UI.bubble(this, 'Too slow!', 0.8); return; }
     let dmg = d.dmg * (by.power || 1);
-    if (by === G.player && this.kind === 'ped') dmg *= 1.6;
-    if (this === G.player) dmg *= G.Game.diffMul ? G.Game.diffMul() : 1;
+    // the player hits hard; enemies hit the player softer (combat tuning)
+    if (by === G.player) dmg *= this.kind === 'ped' ? 2.4 : 1.8;
+    if (this === G.player) dmg *= (G.Game.diffMul ? G.Game.diffMul() : 1) * 0.6;
     dmg *= 1 - (this.armor || 0);
     this.barT = 6; this.aggro.set(by, 10);
     const dx = this.x - by.x, dz = this.z - by.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
@@ -286,8 +287,9 @@ G.Combat = {
     if (t.atk && !t.atk.done && d < 2.8 && ai.react <= 0) {
       ai.react = 0.7 - skill * 0.3;
       const r = Math.random();
-      if (r < skill * 0.45) { c.block(0.45); return; }
-      if (r < skill * 0.65 && c.stamina > 30) { c.dodge(-dz * ai.side - dx * 0.6, dx * ai.side - dz * 0.6); return; }
+      const vsP = t === G.player ? 0.45 : 1; // enemies defend far less against the player
+      if (r < skill * 0.45 * vsP) { c.block(0.45); return; }
+      if (r < skill * 0.65 * vsP && c.stamina > 30) { c.dodge(-dz * ai.side - dx * 0.6, dx * ai.side - dz * 0.6); return; }
     }
     const has = this.token(c, t);
     const want = has ? 1.3 : 3.8;
@@ -299,7 +301,7 @@ G.Combat = {
       const r = Math.random();
       if (r < 0.18 + skill * 0.1) c.attack('kick');
       else { c.attack('jab'); if (Math.random() < 0.3 + skill * 0.5) c.queued = 'cross'; }
-      ai.cool = G.U.rand(0.55, 1.3) / (0.6 + skill);
+      ai.cool = G.U.rand(0.55, 1.3) / (0.6 + skill) * (t === G.player ? 1.5 : 1);
       if (c.stamina < 25) ai.cool += 0.8;
     }
   },

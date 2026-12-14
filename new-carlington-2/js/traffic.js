@@ -5,7 +5,7 @@
 G.TrafficDriver = class {
   constructor(v, ix, iy, dir, frac = 0) {
     this.v = v; this.cruise = G.U.rand(12, 18) * (v.type.max > 40 ? 1.15 : 1) * (v.type.max < 28 ? 0.85 : 1);
-    this.path = []; this.pi = 0; this.mode = 'lane'; this.honkT = 0; this.stuckT = 0; this.revT = 0; this.ignoreT = 0; this.blockT = 0; this.lostT = 0;
+    this.lane = G.R >= 4 ? G.LANE * (Math.random() < 0.5 ? 0.5 : 1.5) : G.LANE; this.path = []; this.pi = 0; this.mode = 'lane'; this.honkT = 0; this.stuckT = 0; this.revT = 0; this.ignoreT = 0; this.blockT = 0; this.lostT = 0;
     this.setSegment(ix, iy, dir, frac);
   }
   setSegment(ix, iy, dir, frac = 0) {
@@ -13,7 +13,7 @@ G.TrafficDriver = class {
     this.fx = ix; this.fy = iy; this.dir = dir; this.tx = ix + dx; this.ty = iy + dz;
     const ax = G.icx(ix), az = G.icx(iy), bx = G.icx(this.tx), bz = G.icx(this.ty);
     const L = this.v.type.len;
-    const E = G.EDGE, LN = G.LANE;
+    const E = G.EDGE, LN = this.lane || G.LANE;
     const sx = ax + dx * E + rx * LN, sz = az + dz * E + rz * LN;
     const ex = bx - dx * (E + T + L / 2 + 0.3) + rx * LN, ez = bz - dz * (E + T + L / 2 + 0.3) + rz * LN;
     this.stopPt = { x: ex, z: ez };
@@ -32,7 +32,7 @@ G.TrafficDriver = class {
     const dx = G.DX[d], dz = G.DZ[d], rx = G.DX[(d + 1) % 4], rz = G.DZ[(d + 1) % 4];
     const d2x = G.DX[nd], d2z = G.DZ[nd], r2x = G.DX[(nd + 1) % 4], r2z = G.DZ[(nd + 1) % 4];
     const sx = this.stopPt.x, sz = this.stopPt.z;
-    const E = G.EDGE, LN = G.LANE;
+    const E = G.EDGE, LN = this.lane || G.LANE;
     const ex = Bx + d2x * (E + T) + r2x * LN, ez = Bz + d2z * (E + T) + r2z * LN;
     let cx, cz;
     if (nd === d) { cx = (sx + ex) / 2; cz = (sz + ez) / 2; }

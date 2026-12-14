@@ -44,6 +44,7 @@ G.FX = (function () {
       if (!scene || live.length > 260) return;
       const k = KINDS[kind], p = get();
       p.kind = kind; p.k = k; p.t = 0; p.life = k.life * (opt.life || 1) * G.U.rand(0.8, 1.2);
+      y += G.hAt(x, z);
       p.x = x; p.y = y; p.z = z;
       p.vx = (opt.vx || 0) + G.U.rand(-1, 1) * (opt.spread || 0.6); p.vz = (opt.vz || 0) + G.U.rand(-1, 1) * (opt.spread || 0.6);
       p.vy = (opt.vy !== undefined ? opt.vy : k.vy) * G.U.rand(0.7, 1.2);
@@ -61,7 +62,7 @@ G.FX = (function () {
       const offs = v.type.bike ? [0] : [-1, 1];
       for (const k of offs) {
         const ox = -sa * k * (v.type.wid / 2 - 0.15), oz = ca * k * (v.type.wid / 2 - 0.15);
-        skidD.position.set(v.x + bx + ox, 0.045, v.z + bz + oz); skidD.rotation.set(-Math.PI / 2, 0, -Math.atan2(v.vz, v.vx)); skidD.scale.set(Math.max(0.6, v.speed * 0.04), 1, 1); skidD.updateMatrix();
+        skidD.position.set(v.x + bx + ox, 0.06 + G.hAt(v.x + bx + ox, v.z + bz + oz), v.z + bz + oz); skidD.rotation.set(-Math.PI / 2, 0, -Math.atan2(v.vz, v.vx)); skidD.scale.set(Math.max(0.6, v.speed * 0.04), 1, 1); skidD.updateMatrix();
         skidMesh.setMatrixAt(skidI, skidD.matrix); skidI = (skidI + 1) % SKN;
       }
       skidMesh.instanceMatrix.needsUpdate = true;

@@ -181,14 +181,14 @@ G.Police = {
     const dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
     const sp = Math.min(32, d * 0.9);
     if (d > 0.5) { h.a = G.U.angLerp(h.a, Math.atan2(dz, dx), Math.min(1, dt * 1.5)); h.x += dx / d * sp * dt; h.z += dz / d * sp * dt; }
-    h.g.position.set(h.x - 6, 26 + Math.sin(G.simTime * 1.3) * 0.6, h.z - 6); h.g.rotation.y = -h.a; h.g.rotation.z = -Math.min(0.25, sp * 0.008);
+    h.g.position.set(h.x - 6, G.hAt(h.x, h.z) + 26 + Math.sin(G.simTime * 1.3) * 0.6, h.z - 6); h.g.rotation.y = -h.a; h.g.rotation.z = -Math.min(0.25, sp * 0.008);
     h.rotor.rotation.y += dt * 40; h.rotor2.rotation.y += dt * 40;
     h.beacon.visible = Math.floor(G.simTime * 2) % 2 === 0;
     // searchlight sweeps toward the suspect
     const sx = this.seen ? t.x : this.lastX + Math.cos(G.simTime * 0.9) * 14, sz = this.seen ? t.z : this.lastZ + Math.sin(G.simTime * 1.1) * 14;
     h.lx = G.U.lerp(h.lx, sx, Math.min(1, dt * 2)); h.lz = G.U.lerp(h.lz, sz, Math.min(1, dt * 2));
-    h.light.position.set(h.lx, 0.15, h.lz); h.light.material.opacity = 0.25 + (G.nightF || 0) * 0.5;
-    h.shadow.position.set(h.x + 6, 0.12, h.z + 6);
+    h.light.position.set(h.lx, 0.3 + G.hAt(h.lx, h.lz), h.lz); h.light.material.opacity = 0.25 + (G.nightF || 0) * 0.5;
+    h.shadow.position.set(h.x + 6, 0.3 + G.hAt(h.x + 6, h.z + 6), h.z + 6);
     if (!leaving && G.U.dist(h.lx, h.lz, t.x, t.z) < 8) this.heliSees = true;
     if (G.U.dist(h.x, h.z, p.x, p.z) < 160) G.Audio.heli && G.Audio.heli(1 - G.U.dist(h.x, h.z, p.x, p.z) / 160); else G.Audio.heli && G.Audio.heli(0);
     if (leaving && G.U.dist(h.x, h.z, p.x, p.z) > 220) { this.heliRemove(); G.Audio.heli && G.Audio.heli(0); }

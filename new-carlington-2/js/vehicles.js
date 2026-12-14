@@ -214,7 +214,13 @@
       this.body.material = m.body; if (this.cab) this.cab.material = m.cab; if (this.cargo) this.cargo.material = m.cargo;
       this.body.scale.y = 1 - Math.min(this.dmg, 3) * 0.07; this.body.position.y = 0.35 + this.type.hgt * this.body.scale.y / 2;
     }
-    syncMesh() { this.mesh.position.set(this.x, 0, this.z); this.mesh.rotation.y = -this.a; }
+    syncMesh() {
+      const ca = Math.cos(this.a), sa = Math.sin(this.a), hl = this.type.len * 0.4, hw = this.type.wid * 0.45;
+      const hf = G.hAt(this.x + ca * hl, this.z + sa * hl), hb = G.hAt(this.x - ca * hl, this.z - sa * hl);
+      const hr = G.hAt(this.x - sa * hw, this.z + ca * hw), hL = G.hAt(this.x + sa * hw, this.z - ca * hw);
+      this.slopeP = Math.atan2(hf - hb, hl * 2); this.slopeR = -Math.atan2(hr - hL, hw * 2);
+      this.mesh.position.set(this.x, (hf + hb + hr + hL) / 4, this.z); this.mesh.rotation.y = -this.a;
+    }
     circles() {
       const ca = Math.cos(this.a), sa = Math.sin(this.a);
       for (const c of this._circ) { c.x = this.x + ca * c.o; c.z = this.z + sa * c.o; }
@@ -233,6 +239,7 @@
       else if (c.thr < 0) { if (vf > 0.5) vf += t.brake * c.thr * dt; else vf += acc * 0.6 * c.thr * dt; }
       else { const dec = 5 * dt; vf = Math.abs(vf) < dec ? 0 : vf - Math.sign(vf) * dec; }
       if (c.hb) { const dec = 11 * dt; vf = Math.abs(vf) < dec ? 0 : vf - Math.sign(vf) * dec; }
+      vf -= Math.sin(this.slopeP || 0) * 9 * dt;
       vf = G.U.clamp(vf, -maxS * 0.4, maxS);
       this.braking = (c.thr < 0 && prevVf > 0.5) || (c.hb && Math.abs(prevVf) > 1);
       const sp = Math.abs(vf);
@@ -328,7 +335,7 @@
     }
     updateVisual(dt, night) {
       this.syncMesh();
-      this.shell.rotation.x = this.roll; this.shell.rotation.z = this.pitch;
+      this.shell.rotation.x = this.roll + (this.slopeR || 0); this.shell.rotation.z = this.pitch + (this.slopeP || 0);
       if (this.type.hydraulics && !this.wrecked) {
         // lowriders bounce when parked with a driver, sit low otherwise
         this.hop = this.driver && this.speed < 0.5 && this.driver !== G.player ? Math.abs(Math.sin(G.simTime * 4 + this.id)) * 0.5 : 0;

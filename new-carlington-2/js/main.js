@@ -67,14 +67,14 @@ G.Game = (function () {
           const near = [];
           for (let i = 0; i < L.length; i++) { if (L[i].dead) continue; const d = (L[i][0] - cx) ** 2 + (L[i][1] - cz) ** 2; if (d < 3600) near.push([d, L[i]]); }
           near.sort((a, b) => a[0] - b[0]);
-          this.lampLights.forEach((l, i) => { const q = near[i]; if (q) { l.position.set(q[1][0], 4.6, q[1][1]); l.userData.on = 1; } else l.userData.on = 0; });
+          this.lampLights.forEach((l, i) => { const q = near[i]; if (q) { l.position.set(q[1][0], 4.6 + G.hAt(q[1][0], q[1][1]), q[1][1]); l.userData.on = 1; } else l.userData.on = 0; });
         } else this.lampLights.forEach((l) => (l.userData.on = 0));
       }
       this.lampLights.forEach((l) => { const tgt = l.userData.on ? n * (1.35 - (this.wet || 0) * 0.4) : 0; l.intensity += (tgt - l.intensity) * Math.min(1, dt * 4); });
       const v = G.player.vehicle, h = this.headLight;
       if (hi && v && n > 0.2 && !v.wrecked) {
         const ca = Math.cos(v.a), sa = Math.sin(v.a), f = v.type.len / 2;
-        h.position.set(v.x + ca * f, 1.3, v.z + sa * f); h.target.position.set(v.x + ca * (f + 18), 0, v.z + sa * (f + 18));
+        h.position.set(v.x + ca * f, 1.3 + G.hAt(v.x, v.z), v.z + sa * f); h.target.position.set(v.x + ca * (f + 18), G.hAt(v.x + ca * (f + 18), v.z + sa * (f + 18)), v.z + sa * (f + 18));
         h.intensity = n * 2.6;
       } else h.intensity = 0;
     },
@@ -124,7 +124,7 @@ G.Game = (function () {
     },
     onScreen(x, z, m = 1) {
       const v = this._sv || (this._sv = new THREE.Vector3());
-      v.set(x, 0, z).project(G.camera); return Math.abs(v.x) < m && Math.abs(v.y) < m;
+      v.set(x, G.hAt(x, z), z).project(G.camera); return Math.abs(v.x) < m && Math.abs(v.y) < m;
     },
     snapCamera() { const t = G.player.vehicle || G.player; this.cx = t.x; this.cz = t.z; },
 
@@ -194,8 +194,8 @@ G.Game = (function () {
       return false;
     },
     forceNight() { if (this.clock > 330 && this.clock < 1230) { this.clock = 1290; G.UI.msg('Later that night...', '#9fb8ff', 3); } },
-    diffMul() { const ch = G.Missions.defs.filter((d) => d.story && this.completed[d.id]).length; return 0.78 + Math.min(0.42, ch * 0.045); },
-    combatTokens() { return this.completed.S5 ? 3 : 2; },
+    diffMul() { const ch = G.Missions.defs.filter((d) => d.story && this.completed[d.id]).length; return 0.75 + Math.min(0.3, ch * 0.03); },
+    combatTokens() { return this.completed.S5 ? 2 : 1; },
 
     // ---------- lifecycle ----------
     resetWorld() {
@@ -550,13 +550,13 @@ G.Game = (function () {
         if (d.kind === 'generic' || d.kind === 'factory') return;
         const col = { hq: d.interior === 'gym' ? '#3fd16a' : '#e0a83a', store: '#ffd23f', restaurant: '#ffffff', safehouse: '#7aff7a', clothes: '#ff70a6', warehouse: '#ff5a3a', fightclub: '#ff2a2a', church: '#e8e0c8', office: '#9fd4ff', chop: '#cfd6d8' }[d.kind] || '#fff';
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: G.Tex.arrow(col), transparent: true }));
-        s.scale.set(1.6, 1.6, 1); s.position.set(d.x, 3, d.z); G.scene.add(s); this.doorMarks.push(s);
+        s.scale.set(1.6, 1.6, 1); s.position.set(d.x, 3, d.z); G.scene.add(s); this.doorMarks.push(s); s.userData.h = G.hAt(d.x, d.z);
         s.userData.t = Math.random() * 6; s.userData.door = d;
       });
       G.world.garages.forEach((g) => {
         const col = { spray: g.id === 'leonCustoms' ? '#e0a83a' : '#ff8a3a', export: '#3ad13a', home: '#9fd8ff', drop: '#ff5a3a' }[g.kind];
         const m = new THREE.Mesh(new THREE.PlaneGeometry(g.r * 2.2, g.r * 2.2), new THREE.MeshBasicMaterial({ map: G.Tex.ring(col), transparent: true, depthWrite: false }));
-        m.rotation.x = -Math.PI / 2; m.position.set(g.x, 0.12, g.z); G.scene.add(m); g.mesh = m;
+        m.rotation.x = -Math.PI / 2; m.position.set(g.x, 0.3 + G.hAt(g.x, g.z), g.z); G.scene.add(m); g.mesh = m;
       });
       // Pooh's lost mixtapes
       const c = G.Tex.canvas(16, 12), x = c.getContext('2d');
@@ -564,14 +564,14 @@ G.Game = (function () {
       x.fillStyle = '#ddd'; x.fillRect(3, 7, 3, 3); x.fillRect(10, 7, 3, 3); x.fillStyle = '#111'; x.fillRect(4, 8, 1, 1); x.fillRect(11, 8, 1, 1); x.fillStyle = '#fff'; x.fillRect(2, 3, 6, 1);
       const tapeMat = new THREE.SpriteMaterial({ map: G.Tex.tex(c, false) });
       this.packageSprites = G.world.packages.map((pk) => {
-        const s = new THREE.Sprite(tapeMat); s.scale.set(1.5, 1.1, 1); s.position.set(pk.x, 1.2, pk.z); s.userData.id = pk.id; G.scene.add(s); return s;
+        const s = new THREE.Sprite(tapeMat); s.scale.set(1.5, 1.1, 1); s.position.set(pk.x, 1.2, pk.z); s.userData.id = pk.id; s.userData.h = G.hAt(pk.x, pk.z); G.scene.add(s); return s;
       });
     },
     updateWorldBits(dt) {
       const p = G.player, t = p.vehicle || p, w = G.world;
-      this.doorMarks.forEach((s) => { s.userData.t += dt; s.position.y = 3 + Math.sin(s.userData.t * 3) * 0.4; if (s.userData.door.hidden) s.visible = !!this.flags.cellarFound; });
+      this.doorMarks.forEach((s) => { s.userData.t += dt; s.position.y = s.userData.h + 3 + Math.sin(s.userData.t * 3) * 0.4; if (s.userData.door.hidden) s.visible = !!this.flags.cellarFound; });
       this.packageSprites.forEach((s) => {
-        if (!s.visible) return; s.position.y = 1.2 + Math.sin(G.simTime * 3 + s.userData.id) * 0.3;
+        if (!s.visible) return; s.position.y = s.userData.h + 1.2 + Math.sin(G.simTime * 3 + s.userData.id) * 0.3;
         if (G.space === 'world' && U.dist(s.position.x, s.position.z, t.x, t.z) < (p.vehicle ? 2.8 : 1.8)) {
           s.visible = false; this.packages.push(s.userData.id); this.addMoney(100); G.Audio.play('pickup');
           const n = this.packages.length, N = w.packages.length;
@@ -717,13 +717,16 @@ G.Game = (function () {
       let sx = 0, sz = 0;
       if (G.shake > 0) { sx = U.rand(-1, 1) * G.shake; sz = U.rand(-1, 1) * G.shake; }
       const cx = this.cx + sx, cz = this.cz + sz;
-      cam.position.set(cx + Math.sin(yaw) * D * Math.sin(tilt), D * Math.cos(tilt), cz + Math.cos(yaw) * D * Math.sin(tilt));
-      cam.up.set(0, 1, 0); cam.lookAt(cx, 0, cz);
+      const tgtH = G.space === 'world' ? G.hAt(this.cx, this.cz) : 0;
+      this.camH = this.camH == null || Math.abs(this.camH - tgtH) > 8 ? tgtH : this.camH + (tgtH - this.camH) * 0.08;
+      const cy = this.camH;
+      cam.position.set(cx + Math.sin(yaw) * D * Math.sin(tilt), cy + D * Math.cos(tilt), cz + Math.cos(yaw) * D * Math.sin(tilt));
+      cam.up.set(0, 1, 0); cam.lookAt(cx, cy, cz);
       const h = this.viewH / 2, w = h * this.aspect;
       cam.left = -w; cam.right = w; cam.top = h; cam.bottom = -h; cam.updateProjectionMatrix();
       this.camDir = { x: Math.sin(yaw) * Math.sin(tilt), y: Math.cos(tilt), z: Math.cos(yaw) * Math.sin(tilt) };
       const sd = this.sunDir || { x: -0.4, y: 0.8, z: 0.45 };
-      this.sun.position.set(cx + sd.x * 200, sd.y * 200, cz + sd.z * 200); this.sun.target.position.set(cx, 0, cz);
+      this.sun.position.set(cx + sd.x * 200, cy + sd.y * 200, cz + sd.z * 200); this.sun.target.position.set(cx, cy, cz);
       const ext = Math.max(60, this.viewH * 1.2);
       const sc = this.sun.shadow.camera; if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
     },
@@ -743,12 +746,12 @@ G.Game = (function () {
       this.transList = now;
     },
     rayHits(ox, oz, d, b) {
-      const oy = 1.2, pad = 0.6;
+      const oy = 1.2 + G.hAt(ox, oz), pad = 0.6, by0 = b.baseH || 0;
       let tmin = 0, tmax = 1e9;
       const slab = (o, dir, mn, mx) => { if (Math.abs(dir) < 1e-6) return o >= mn && o <= mx; let t1 = (mn - o) / dir, t2 = (mx - o) / dir; if (t1 > t2) [t1, t2] = [t2, t1]; tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); return tmin <= tmax; };
       if (!slab(ox, d.x, b.minX - pad, b.maxX + pad)) return false;
       if (!slab(oz, d.z, b.minZ - pad, b.maxZ + pad)) return false;
-      if (!slab(oy, d.y, 0, b.topH)) return false;
+      if (!slab(oy, d.y, by0, by0 + b.topH)) return false;
       return tmax > 0.3;
     },
 
@@ -898,7 +901,7 @@ G.Game = (function () {
       this.arrow.visible = true;
       this.arrow.material.color.set(f.color || '#ffe14a');
       const a = Math.atan2(f.z - t.z, f.x - t.x), r = p.vehicle ? 5.5 : 3;
-      this.arrow.position.set(t.x + Math.cos(a) * r, 0.4, t.z + Math.sin(a) * r);
+      this.arrow.position.set(t.x + Math.cos(a) * r, 0.5 + G.hAt(t.x + Math.cos(a) * r, t.z + Math.sin(a) * r), t.z + Math.sin(a) * r);
       this.arrow.rotation.set(-Math.PI / 2, 0, -a - Math.PI / 2);
     },
     titleUpdate(dt) {

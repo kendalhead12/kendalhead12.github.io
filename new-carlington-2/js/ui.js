@@ -111,7 +111,7 @@ G.UI = (function () {
         b.t -= dt;
         if (b.t <= 0 || (b.c && b.c.removed)) { b.el.remove(); return false; }
         const x = b.c ? b.c.x : b.x, z = b.c ? b.c.z : b.z;
-        v.set(x, b.c ? 2.9 : 2.5, z).project(cam);
+        v.set(x, (b.c ? 2.9 : 2.5) + G.hAt(x, z), z).project(cam);
         b.el.style.transform = 'translate(' + ((v.x + 1) / 2 * W) + 'px,' + ((1 - v.y) / 2 * H) + 'px) translate(-50%,-100%)';
         b.el.style.display = Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1 || (b.c && (b.c.vehicle || b.c.ride)) ? 'none' : '';
         return true;

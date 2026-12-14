@@ -12,14 +12,14 @@ G.Marker = class {
     this.follow = o.follow || null;
     const g = new THREE.Group();
     const ring = new THREE.Mesh(new THREE.PlaneGeometry(this.r * 2, this.r * 2), new THREE.MeshBasicMaterial({ map: G.Tex.ring(this.color), transparent: true, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; g.add(ring); this.ring = ring;
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.3; g.add(ring); this.ring = ring;
     if (o.crate) { const c = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), new THREE.MeshLambertMaterial({ map: G.Tex.crate() })); c.position.y = 1; c.castShadow = true; g.add(c); this.crate = c; }
     if (o.arrow !== false) { const a = new THREE.Sprite(new THREE.SpriteMaterial({ map: G.Tex.arrow(this.color), transparent: true, depthTest: false })); a.scale.set(2.6, 2.6, 1); a.position.y = 5; g.add(a); this.arrow = a; }
     if (o.beam) { // tall light column so start points read from far away
       const b = new THREE.Mesh(new THREE.CylinderGeometry(this.r * 0.55, this.r * 0.75, 14, 12, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(this.color), transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
       b.position.y = 7; g.add(b); this.beam = b;
     }
-    g.position.set(x, 0, z); G.scene.add(g); this.g = g;
+    g.position.set(x, G.hAt(x, z), z); G.scene.add(g); this.g = g;
     G.Missions.markers.push(this);
   }
   update(dt) {
@@ -30,7 +30,7 @@ G.Marker = class {
     if (this.crate) { this.crate.rotation.y += dt; this.crate.position.y = 1 + Math.sin(this.t * 2) * 0.3; }
     if (this.beam) this.beam.material.opacity = 0.12 + Math.sin(this.t * 2) * 0.05;
   }
-  move(x, z) { this.x = x; this.z = z; this.g.position.set(x, 0, z); }
+  move(x, z) { this.x = x; this.z = z; this.g.position.set(x, G.hAt(x, z), z); }
   remove() { G.scene.remove(this.g); const a = G.Missions.markers; const i = a.indexOf(this); if (i >= 0) a.splice(i, 1); this.removed = true; }
 };
 
